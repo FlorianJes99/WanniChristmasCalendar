@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Advent calendar</title>
+  <!-- Tailwind v4 via CDN: no build step. Fine for a small private page. -->
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;700;800&display=swap"
+    rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Bricolage Grotesque', system-ui, sans-serif;
+    }
+
+    /* string of lights along the top edge */
+    .lights {
+      position: fixed;
+      inset: 0 0 auto 0;
+      height: 28px;
+      z-index: 40;
+      pointer-events: none;
+      background:
+        radial-gradient(circle at 15px 15px, #ff4d5e 0 5px, transparent 6px),
+        radial-gradient(circle at 45px 15px, #ffd25e 0 5px, transparent 6px),
+        radial-gradient(circle at 75px 15px, #5ee08a 0 5px, transparent 6px),
+        radial-gradient(circle at 105px 15px, #6bb8ff 0 5px, transparent 6px),
+        linear-gradient(#0a1020, #0a1020);
+      background-size: 120px 28px, 120px 28px, 120px 28px, 120px 28px, 100% 2px;
+      background-position: 0 0, 0 0, 0 0, 0 0, 0 4px;
+      background-repeat: repeat, repeat, repeat, repeat, no-repeat;
+      filter: drop-shadow(0 0 5px rgb(255 225 160 / 0.55));
+      animation: twinkle 3s ease-in-out infinite alternate;
+    }
+
+    @keyframes twinkle {
+      from {
+        opacity: 0.7;
+      }
+
+      to {
+        opacity: 1;
+      }
+    }
+
+    /* snow drift at the bottom of the page */
+    .drift {
+      position: fixed;
+      inset: auto -10% -40px -10%;
+      height: 90px;
+      z-index: 5;
+      pointer-events: none;
+      background: #e9eef2;
+      border-radius: 50% 50% 0 0 / 100% 100% 0 0;
+    }
+
+    /* trees standing on the drift (drawn by trees.js) */
+    .trees {
+      position: fixed;
+      inset: auto 0 0 0;
+      height: 180px;
+      z-index: 6;
+      pointer-events: none;
+    }
+
+    .trees .orn {
+      animation: blink 2s ease-in-out infinite alternate;
+    }
+
+    @keyframes blink {
+      from {
+        opacity: 0.35;
+      }
+
+      to {
+        opacity: 1;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .trees .orn {
+        animation: none;
+      }
+    }
+
+    /* gifts are SVGs drawn by gifts.js; these rules switch faces and add the hover wiggle */
+    .gift {
+      padding: 0;
+      background: none;
+    }
+
+    .gift svg {
+      display: block;
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+      transform: rotate(var(--tilt, 0deg));
+      transition: transform 0.18s ease;
+    }
+
+    .gift:not(:disabled):hover svg,
+    .gift:not(:disabled):focus-visible svg {
+      transform: translateY(-4px) rotate(calc(var(--tilt, 0deg) * -1)) scale(1.05);
+    }
+
+    .gift .e-sleep,
+    .gift .e-happy,
+    .gift .spark {
+      display: none;
+    }
+
+    .gift:disabled .e-normal {
+      display: none;
+    }
+
+    .gift:disabled .e-sleep {
+      display: inline;
+    }
+
+    .gift:disabled svg {
+      filter: saturate(0.6);
+    }
+
+    .gift.opened .e-normal {
+      display: none;
+    }
+
+    .gift.opened .e-happy,
+    .gift.opened .spark {
+      display: inline;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .gift svg {
+        transition: none;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .lights {
+        animation: none;
+      }
+    }
+
+    dialog::backdrop {
+      background: rgb(10 16 32 / 0.85);
+    }
+  </style>
+</head>
+
+<body class="min-h-screen bg-[#14213d] text-[#eef2f4]">
+  <div class="lights" aria-hidden="true"></div>
+  <div class="drift" aria-hidden="true"></div>
+  <div id="trees" class="trees" aria-hidden="true"></div>
+  <canvas id="snow" class="pointer-events-none fixed inset-0 z-50" aria-hidden="true"></canvas>
+
+  <main class="relative z-10 mx-auto max-w-3xl px-4 pb-28 pt-16">
+
+    <!-- Password screen -->
+    <section id="gate" class="mx-auto mt-16 max-w-sm">
+      <h1 class="text-4xl font-extrabold">BadeWanni</h1>
+      <p class="mt-2 text-[#b9c4d6]">24 kleine Erinnerungen &lt3 </p>
+      <form id="login" class="mt-6 flex flex-col gap-3">
+        <label for="password" class="sr-only">Passwort</label>
+        <input id="password" type="password" autocomplete="current-password" required
+          class="rounded-md bg-[#1f2f55] px-4 py-3 text-lg outline-none focus:ring-2 focus:ring-[#e0a63a]">
+        <button id="unlock" type="submit"
+          class="rounded-md bg-[#e0a63a] px-4 py-3 font-bold text-[#2a1d05] hover:bg-[#f0b84d] disabled:opacity-60">
+          Freischalten
+        </button>
+        <p id="error" role="alert" class="min-h-6 text-[#ff9aa6]"></p>
+      </form>
+    </section>
+
+    <!-- Calendar -->
+    <section id="calendar" class="hidden">
+      <h1 class="mb-6 text-4xl font-extrabold">Schnubsige Adventszeit 🎄</h1>
+      <div id="grid" class="grid grid-cols-4 gap-3 sm:grid-cols-6"></div>
+    </section>
+  </main>
+
+  <!-- Photo viewer -->
+  <dialog id="viewer"
+    class="m-auto max-h-[92vh] w-[min(90vw,36rem)] overflow-y-auto rounded-lg bg-[#14213d] p-3 text-[#eef2f4]">
+    <img id="photo" alt="" class="mx-auto max-h-[65vh] max-w-full rounded-md">
+    <p id="message" class="mt-3 whitespace-pre-line text-lg leading-snug"></p>
+    <div class="mt-3 flex items-center justify-between">
+      <p id="caption" class="font-bold text-[#b9c4d6]"></p>
+      <button id="close" class="rounded-md bg-[#1f2f55] px-4 py-2 hover:bg-[#2a3f70]">Close</button>
+    </div>
+  </dialog>
+
+  <script src="gifts.js"></script>
+  <script src="trees.js"></script>
+  <script src="snow.js"></script>
+  <script src="app.js"></script>
+</body>
+
+</html>
